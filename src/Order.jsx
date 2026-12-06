@@ -1,13 +1,15 @@
 import {useState} from 'react';
 import {post,money} from './api';
+import Select from './Select';
 const C = window.CONFIG;
 
-function Field({label,err,children}) {
-  return <div className={'field' + (err ? ' bad' : '')}><label>{label}{children}</label>{err && <small className="e" role="alert">{err}</small>}</div>;
+function Field({label,err,plain,children}) {
+  const W = plain ? 'div' : 'label';
+  return <div className={'field' + (err ? ' bad' : '')}><W>{plain && <span className="lbl">{label}</span>}{!plain && label}{children}</W>{err && <small className="e" role="alert">{err}</small>}</div>;
 }
 
 export default function Order() {
-  const [f,setF] = useState({name:'',place:'',contact:'',count:1,takenBy:'',payment:'',website:''});
+  const [f,setF] = useState({name:'',place:'',address:'',contact:'',count:1,takenBy:'',payment:'',website:''});
   const [errs,setErrs] = useState({}), [busy,setBusy] = useState(false), [fail,setFail] = useState(''), [done,setDone] = useState(null);
   const set = k => e => setF({...f,[k]:e.target.value});
   const count = parseInt(f.count) || 0;
@@ -15,7 +17,7 @@ export default function Order() {
 
   async function submit(e) {
     e.preventDefault(); setFail('');
-    const d = {...f, name:f.name.trim(), place:f.place.trim(), count,
+    const d = {...f, name:f.name.trim(), place:f.place.trim(), address:f.address.trim(), count,
       contact:f.contact.replace(/[\s-]/g,'').replace(/^(\+91|91|0)(?=\d{10}$)/,''), action:'order'};
     const x = {};
     if (d.name.length < 2) x.name = 'പേര് നൽകുക · Enter your name';
@@ -54,18 +56,19 @@ export default function Order() {
       <form className="card" onSubmit={submit} noValidate autoComplete="off">
         <Field label="പേര് · Name" err={errs.name}><input value={f.name} onChange={set('name')} maxLength={60} autoComplete="name"/></Field>
         <Field label="സ്ഥലം · Place" err={errs.place}><input value={f.place} onChange={set('place')} maxLength={60}/></Field>
+        <Field label="വിലാസം · Address (optional)" err={errs.address}><textarea value={f.address} onChange={set('address')} maxLength={200} rows={2} placeholder="House name, landmark, area"/></Field>
         <Field label="ഫോൺ · Contact" err={errs.contact}><input value={f.contact} onChange={set('contact')} type="tel" inputMode="numeric" maxLength={14} placeholder="10 digit mobile" autoComplete="tel"/></Field>
-        <Field label="എണ്ണം · Count" err={errs.count}>
+        <Field plain label="എണ്ണം · Count" err={errs.count}>
           <div className="stepper">
             <button type="button" onClick={()=>step(-1)} aria-label="Decrease">−</button>
             <input value={f.count} onChange={set('count')} type="number" inputMode="numeric" min="1"/>
             <button type="button" onClick={()=>step(1)} aria-label="Increase">+</button>
           </div>
         </Field>
-        <Field label="ഓർഡർ എടുത്തത് · Taken by" err={errs.takenBy}>
-          <select value={f.takenBy} onChange={set('takenBy')}><option value="">Select…</option>{C.COLLECTORS.map(n=><option key={n}>{n}</option>)}</select>
+        <Field plain label="ഓർഡർ എടുത്തത് · Taken by" err={errs.takenBy}>
+          <Select label="Taken by" value={f.takenBy} onChange={v=>setF({...f,takenBy:v})} options={C.COLLECTORS} placeholder="Select who took the order" invalid={!!errs.takenBy}/>
         </Field>
-        <Field label="പേയ്മെന്റ് · Payment" err={errs.payment}>
+        <Field plain label="പേയ്മെന്റ് · Payment" err={errs.payment}>
           <div className="pay">{['UPI','Cash'].map(p=>
             <label key={p} className={f.payment===p?'on':''}><input type="radio" name="pay" checked={f.payment===p} onChange={()=>setF({...f,payment:p})}/>{p==='UPI'?'📱 UPI':'💵 Cash'}</label>)}</div>
         </Field>

@@ -1,5 +1,6 @@
 import {useState,useMemo,useEffect,useCallback,useRef} from 'react';
 import {post,money} from './api';
+import Select from './Select';
 const C = window.CONFIG, P = C.PRICE;
 const hue = s => [...s].reduce((a,c)=>a+c.charCodeAt(0),0)*37%360;
 
@@ -41,7 +42,7 @@ function Card({r,view,i,out,fl,on}) {
     ? `Hello ${r.name}, your Biryani Challenge order #${r.id} (${r.count} biryani) is out for delivery. – SKSSF Hajiroad`
     : `Hello ${r.name}, your Biryani Challenge order #${r.id} (${r.count} × ₹${P} = ₹${r.count*P}) for 23 Dec is confirmed. Thank you! – SKSSF Hajiroad`;
   return <article className={'o'+(r.status==='Cancelled'?' dim':'')+(out?' out':'')+(fl?' fl':'')} style={{'--i':Math.min(i,10)}}>
-    <div className="oh"><div><h3>{r.name}</h3><small>{r.place} · {r.contact}</small></div>
+    <div className="oh"><div><h3>{r.name}</h3><small>{r.place} · {r.contact}</small>{r.address && <small className="addr">📍 {r.address}</small>}</div>
       <div className="cnt">{r.count}<small>{money(r.count*P)}</small></div></div>
     <div className="tags"><Chip c={r.status}>{r.status}</Chip><Chip c={r.payment}>{r.payment}</Chip><Chip c="who">{r.takenBy}</Chip>
       {r.delivery==='Delivered' && <Chip c="Delivered">Delivered</Chip>}
@@ -64,23 +65,25 @@ function Card({r,view,i,out,fl,on}) {
 function Pane({view,rows,act,show}) {
   const isO = view==='orders';
   const [q,setQ] = useState(''), [chip,setChip] = useState(isO?'':'Not Delivered'), [mode,setMode] = useState('all');
-  const [taker,setTaker] = useState(''), [pay,setPay] = useState(''), [sk,setSk] = useState('time'), [asc,setAsc] = useState(false);
+  const [taker,setTaker] = useState(''), [place,setPlace] = useState(''), [pay,setPay] = useState(''), [sk,setSk] = useState('time'), [asc,setAsc] = useState(false);
   const [more,setMore] = useState(false), [shut,setShut] = useState({}), [gone,setGone] = useState({}), [fl,setFl] = useState(null);
   const base = useMemo(()=>isO?rows:rows.filter(r=>r.status==='Confirmed'),[rows,isO]);
   const key = r => isO?r.status:r.delivery;
   const chips = isO ? [['','All'],['Pending','Pending'],['Confirmed','Confirmed'],['Cancelled','Cancelled']] : [['Not Delivered','To deliver'],['Delivered','Delivered'],['','All']];
   const takers = useMemo(()=>[...new Set(C.COLLECTORS.concat(rows.map(r=>r.takenBy)))].sort(),[rows]);
 
+  const places = useMemo(()=>{ const m = new Map(); rows.forEach(r=>{const k=r.place.trim().toLowerCase(); if (k&&!m.has(k)) m.set(k,r.place.trim());}); return [...m.entries()].sort((a,b)=>a[1].localeCompare(b[1])); },[rows]);
   const list = useMemo(()=>{
-    const v = base.filter(r=>(!chip||key(r)===chip)&&(!taker||r.takenBy===taker)&&(!pay||r.payment===pay)&&
-      (!q||(r.name+r.place+r.contact+r.id+r.takenBy).toLowerCase().includes(q.toLowerCase())));
+    const v = base.filter(r=>(!chip||key(r)===chip)&&(!taker||r.takenBy===taker)&&(!pay||r.payment===pay)&&(!place||r.place.trim().toLowerCase()===place)&&
+      (!q||(r.name+r.place+r.address+r.contact+r.id+r.takenBy).toLowerCase().includes(q.toLowerCase())));
     v.sort((a,b)=>sk==='count'?a.count-b.count:String(a[sk]).localeCompare(String(b[sk]),undefined,{numeric:true}));
     return asc?v:v.reverse();
-  },[base,chip,taker,pay,q,sk,asc]);
+  },[base,chip,taker,pay,place,q,sk,asc]);
   const groups = useMemo(()=>{
-    if (mode!=='person') return [['',list]];
-    const m = new Map(); list.forEach(r=>{(m.get(r.takenBy)||m.set(r.takenBy,[]).get(r.takenBy)).push(r)});
-    return [...m.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
+    if (mode==='all') return [['',list]];
+    const m = new Map(); list.forEach(r=>{ const lbl = mode==='place' ? r.place.trim().replace(/\s+/g,' ') : r.takenBy, k = lbl.toLowerCase();
+      (m.get(k)||m.set(k,[lbl,[]]).get(k))[1].push(r); });
+    return [...m.values()].sort((a,b)=>a[0].localeCompare(b[0]));
   },[list,mode]);
 
   const run = (r,fn,leave) => {
@@ -108,18 +111,20 @@ function Pane({view,rows,act,show}) {
       </div>
       <div className="segm" data-v={mode} role="group" aria-label="View mode"><i/>
         <button className={mode==='all'?'on':''} onClick={()=>setMode('all')}>All orders</button>
-        <button className={mode==='person'?'on':''} onClick={()=>setMode('person')}>👥 By person</button></div>
+        <button className={mode==='person'?'on':''} onClick={()=>setMode('person')}>👥 By person</button>
+        <button className={mode==='place'?'on':''} onClick={()=>setMode('place')}>📍 By place</button></div>
       <div className="chips">{chips.map(([v,l])=><button key={l} className={chip===v?'on':''} onClick={()=>setChip(v)}>{l} <i>{base.filter(r=>!v||key(r)===v).length}</i></button>)}</div>
       {more && <div className="mi">
-        <select value={taker} onChange={e=>setTaker(e.target.value)} aria-label="Taken by"><option value="">All takers</option>{takers.map(n=><option key={n}>{n}</option>)}</select>
-        <select value={pay} onChange={e=>setPay(e.target.value)} aria-label="Payment"><option value="">UPI + Cash</option><option>UPI</option><option>Cash</option></select>
-        <select value={sk} onChange={e=>setSk(e.target.value)} aria-label="Sort"><option value="time">Sort: Time</option><option value="name">Name</option><option value="place">Place</option><option value="count">Count</option><option value="takenBy">Taken by</option><option value="payment">Payment</option><option value="status">Status</option></select>
+        <Select label="Taken by" value={taker} onChange={setTaker} options={[{value:'',label:'All takers'},...takers]} />
+        <Select label="Place" value={place} onChange={setPlace} options={[{value:'',label:'All places'},...places.map(([k,l])=>({value:k,label:l}))]} />
+        <Select label="Payment" value={pay} onChange={setPay} options={[{value:'',label:'UPI + Cash'},'UPI','Cash']} />
+        <Select label="Sort" value={sk} onChange={setSk} options={[{value:'time',label:'Sort: Time'},{value:'place',label:'Sort: Place'},{value:'name',label:'Sort: Name'},{value:'count',label:'Sort: Count'},{value:'takenBy',label:'Sort: Taken by'},{value:'payment',label:'Sort: Payment'},{value:'status',label:'Sort: Status'}]} />
         <button className="g" onClick={()=>setAsc(!asc)}>{asc?'↑ Ascending':'↓ Descending'}</button></div>}
       <div className="plist">
         {!list.length && <p className="center">No orders here.</p>}
         {groups.map(([k,items])=>{
           const body = items.map((r,i)=><Card key={r.id} r={r} view={view} i={i} out={gone[r.id]} fl={fl===r.id} on={on}/>);
-          if (mode!=='person') return body;
+          if (mode==='all') return body;
           const a = items.filter(r=>r.status!=='Cancelled'), s = p=>a.filter(r=>r.payment===p).reduce((t,r)=>t+r.count*P,0), closed = shut[k];
           return <div className="grp" key={k}>
             <button className="gh" onClick={()=>setShut({...shut,[k]:!closed})} aria-expanded={!closed}>
@@ -158,7 +163,7 @@ function Dash({tok,out}) {
       try { const j = await call({action:'delete',id:r.id}); if (!j.ok) throw new Error(j.error); } catch (e) { setRows(prev); flash(e.message); } }
   };
   const exportCsv = () => {
-    const h = ['id','time','name','place','contact','count','amount','status','takenBy','payment','delivery'];
+    const h = ['id','time','name','place','contact','count','amount','status','takenBy','payment','delivery','address'];
     const q = s => '"'+String(s).replace(/"/g,'""')+'"';
     const t = [h.join(',')].concat(rows.map(r=>h.map(k=>q(r[k])).join(','))).join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/csv'})); a.download = 'biryani-orders.csv'; a.click();
