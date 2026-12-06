@@ -110,11 +110,11 @@ function Pane({view,rows,act,show}) {
         <button className={mode==='all'?'on':''} onClick={()=>setMode('all')}>All orders</button>
         <button className={mode==='person'?'on':''} onClick={()=>setMode('person')}>👥 By person</button></div>
       <div className="chips">{chips.map(([v,l])=><button key={l} className={chip===v?'on':''} onClick={()=>setChip(v)}>{l} <i>{base.filter(r=>!v||key(r)===v).length}</i></button>)}</div>
-      <div className={'more'+(more?' open':'')}><div className="mi">
+      {more && <div className="mi">
         <select value={taker} onChange={e=>setTaker(e.target.value)} aria-label="Taken by"><option value="">All takers</option>{takers.map(n=><option key={n}>{n}</option>)}</select>
         <select value={pay} onChange={e=>setPay(e.target.value)} aria-label="Payment"><option value="">UPI + Cash</option><option>UPI</option><option>Cash</option></select>
         <select value={sk} onChange={e=>setSk(e.target.value)} aria-label="Sort"><option value="time">Sort: Time</option><option value="name">Name</option><option value="place">Place</option><option value="count">Count</option><option value="takenBy">Taken by</option><option value="payment">Payment</option><option value="status">Status</option></select>
-        <button className="g" onClick={()=>setAsc(!asc)}>{asc?'↑ Ascending':'↓ Descending'}</button></div></div>
+        <button className="g" onClick={()=>setAsc(!asc)}>{asc?'↑ Ascending':'↓ Descending'}</button></div>}
       <div className="plist">
         {!list.length && <p className="center">No orders here.</p>}
         {groups.map(([k,items])=>{
@@ -125,10 +125,10 @@ function Pane({view,rows,act,show}) {
             <button className="gh" onClick={()=>setShut({...shut,[k]:!closed})} aria-expanded={!closed}>
               <span className="av" style={{background:`hsl(${hue(k)} 60% 42%)`}}>{k.slice(0,1).toUpperCase()}</span>
               <span className="gn"><b>{k}</b><small>{isO
-                ? `${a.length} orders · ${a.reduce((t,r)=>t+r.count,0)} biryani · ${money(a.reduce((t,r)=>t+r.count*P,0))} · Cash ${money(s('Cash'))} / UPI ${money(s('UPI'))}`
+                ? `${a.length} order${a.length===1?'':'s'} · ${a.reduce((t,r)=>t+r.count,0)} biryani · ${money(a.reduce((t,r)=>t+r.count*P,0))} · Cash ${money(s('Cash'))} / UPI ${money(s('UPI'))}`
                 : `${items.filter(r=>r.delivery!=='Delivered').length} to deliver · ${items.filter(r=>r.delivery==='Delivered').length} delivered`}</small></span>
               <span className={'car'+(closed?'':' up')}>▾</span></button>
-            <div className={'gb'+(closed?'':' open')}><div>{body}</div></div></div>;
+            {!closed && <div className="gb">{body}</div>}</div>;
         })}
       </div>
     </div>
@@ -165,8 +165,12 @@ function Dash({tok,out}) {
   };
   const nDel = (rows||[]).filter(r=>r.status==='Confirmed'&&r.delivery!=='Delivered').length;
   return <div className="adm">
-    <header className="bar1"><h1>ബിരിയാണി ചലഞ്ച്</h1>
-      <div><button className="g" onClick={load} aria-label="Refresh">⟳</button><button className="g" onClick={exportCsv} disabled={!rows}>CSV</button><button className="g" onClick={out}>Sign out</button></div></header>
+    <header className="hero">
+      <div className="tb"><span className="pill">● Admin · SKSSF ഹാജിറോഡ്</span>
+        <div><button className="g" onClick={load} aria-label="Refresh">⟳ Refresh</button><button className="g" onClick={exportCsv} disabled={!rows}>⬇ CSV</button><button className="g" onClick={out}>Sign out</button></div></div>
+      <h1 className="title ttl">ബിരിയാണി ചലഞ്ച്</h1>
+      <div className="dline"><span>2026 ഡിസംബർ 23 · ബുധൻ</span><span>₹{P} / biryani</span></div>
+    </header>
     <nav className="seg" data-v={view}><i/>
       <button className={view==='orders'?'on':''} onClick={()=>setView('orders')}>📋 Orders <em>{rows?rows.length:'–'}</em></button>
       <button className={view==='delivery'?'on':''} onClick={()=>setView('delivery')}>🚚 Delivery <em>{rows?nDel:'–'}</em></button></nav>
