@@ -1,0 +1,22 @@
+/* ===== additions for the 3-tab admin nav, team panel & leaderboard ===== */
+/* Adjust the two seg indicator rules below to your existing .seg i widths */
+.seg3 button { width: 33.333%; }
+.seg3 i { width: 33.333%; }
+.seg3[data-v="delivery"] i { transform: translateX(100%); }
+.seg3[data-v="team"] i { transform: translateX(200%); }
+
+.addc { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 12px; }
+.addc .field { flex: 1; margin: 0; }
+.addc .btn { white-space: nowrap; }
+
+ol.board { list-style: none; margin: 12px 0 16px; padding: 0; display: grid; gap: 8px; }
+.board li { display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  background: var(--card, #fff); border-radius: 12px; animation: fadeUp .4s both;
+  animation-delay: calc(var(--i, 0) * 40ms); }
+.board .rk { width: 1.8em; text-align: center; font-weight: 700; flex: none; }
+.board .av { width: 34px; height: 34px; border-radius: 50%; color: #fff;
+  display: grid; place-items: center; font-weight: 700; flex: none; }
+.board .bn { flex: 1; min-width: 0; }
+.board .bn small { display: block; opacity: .7; }
+.board .bo { text-align: right; font-weight: 800; }
+.board .bo small { display: block; font-weight: 400; opacity: .7; }

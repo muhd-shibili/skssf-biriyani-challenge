@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useState,useEffect} from 'react';
 import {post,money} from './api';
 import Select from './Select';
 const C = window.CONFIG;
@@ -11,9 +11,17 @@ function Field({label,err,plain,children}) {
 export default function Order() {
   const [f,setF] = useState({name:'',place:'',address:'',contact:'',count:1,takenBy:'',payment:'',website:''});
   const [errs,setErrs] = useState({}), [busy,setBusy] = useState(false), [fail,setFail] = useState(''), [done,setDone] = useState(null);
+  const [collectors,setCollectors] = useState(C.COLLECTORS || []);
   const set = k => e => setF({...f,[k]:e.target.value});
   const count = parseInt(f.count) || 0;
   const step = n => setF({...f,count:Math.min(C.MAX_COUNT,Math.max(1,count+n))});
+
+  // Live list of order-takers managed by admin (falls back to CONFIG.COLLECTORS)
+  useEffect(() => {
+    post({action:'collectors'})
+      .then(j => { if (j.ok && j.rows && j.rows.length) setCollectors(j.rows); })
+      .catch(() => {});
+  }, []);
 
   async function submit(e) {
     e.preventDefault(); setFail('');
@@ -30,6 +38,12 @@ export default function Order() {
     setBusy(true);
     try {
       const j = await post(d);
+      // One order per phone number
+      if (j.error === 'duplicate') {
+        setErrs(e2 => ({...e2, contact:'ഈ നമ്പറിൽ നിന്ന് ഓർഡർ ഉണ്ട് · Already ordered with this number'}));
+        setFail('ഈ ഫോൺ നമ്പറിൽ നിന്ന് ഒരു ഓർഡർ ലഭിച്ചിട്ടുണ്ട്. മാറ്റം വേണമെങ്കിൽ അഡ്മിനെ ബന്ധപ്പെടുക. · An order already exists from this number. Contact admin to change it.');
+        return;
+      }
       if (!j.ok) throw new Error(j.error);
       setDone({id:j.id,count,payment:d.payment}); scrollTo(0,0);
     } catch (er) {
@@ -66,7 +80,7 @@ export default function Order() {
           </div>
         </Field>
         <Field plain label="ഓർഡർ എടുത്തത് · Taken by" err={errs.takenBy}>
-          <Select label="Taken by" value={f.takenBy} onChange={v=>setF({...f,takenBy:v})} options={C.COLLECTORS} placeholder="Select who took the order" invalid={!!errs.takenBy}/>
+          <Select label="Taken by" value={f.takenBy} onChange={v=>setF({...f,takenBy:v})} options={collectors} placeholder="Select who took the order" invalid={!!errs.takenBy}/>
         </Field>
         <Field plain label="പേയ്മെന്റ് · Payment" err={errs.payment}>
           <div className="pay">{['UPI','Cash'].map(p=>
@@ -77,6 +91,7 @@ export default function Order() {
         {fail && <div className="err" role="alert">{fail}</div>}
         <button className="btn" disabled={busy}>{busy ? 'Sending…' : 'ഓർഡർ ചെയ്യുക · Place order'}</button>
       </form>}
+      <p className="center" style={{marginTop:12}}><a href="#leaderboard">🏆 ആരാണ് മുന്നിൽ? · Leaderboard</a></p>
     </main>
     <footer>SKSSF ഹാജിറോഡ് ശാഖ<br/><a href="tel:+918301962235">83019 62235</a> · <a href="tel:+918590613541">85906 13541</a></footer>
   </>;
