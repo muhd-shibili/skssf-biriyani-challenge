@@ -1,13 +1,84 @@
 <!DOCTYPE html>
-<html lang="ml"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#FFC20E"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://script.google.com https://script.googleusercontent.com; script-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
-<title>ബിരിയാണി ചലഞ്ച് – SKSSF ഹാജിറോഡ് ശാഖ</title>
-<meta name="description" content="Biryani Challenge – order now. 23 Dec 2026 · ₹120">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Malayalam:wght@500;700;800&display=swap">
-  <script type="module" crossorigin src="/assets/index-D52Ad2WD.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-DYCKOJCE.css">
-</head><body><div id="root"></div>
-<script src="/config.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Biryani Orders &amp; Collectors</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+    section { border: 1px solid #ddd; border-radius: 8px; padding: 1rem; margin-bottom: 1.25rem; }
+    label { display: block; margin-top: 0.5rem; font-weight: 600; }
+    input, select, button { margin-top: 0.25rem; padding: 0.45rem 0.65rem; font-size: 1rem; }
+    .hp { position: absolute; left: -9999px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; }
+    th, td { border-bottom: 1px solid #e5e5e5; text-align: left; padding: 0.5rem; }
+    .msg { margin-top: 0.75rem; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Order Form</h1>
+
+  <section>
+    <form id="orderForm">
+      <div class="hp" aria-hidden="true">
+        <label for="website">Website</label>
+        <input id="website" name="website" type="text" tabindex="-1" autocomplete="off" />
+      </div>
+
+      <label for="name">Your Name</label>
+      <input id="name" name="name" type="text" required />
+
+      <label for="contact">Phone / Contact</label>
+      <input id="contact" name="contact" type="text" required />
+
+      <label for="count">Quantity</label>
+      <input id="count" name="count" type="number" min="1" value="1" required />
+
+      <label for="takenBy">Collected By</label>
+      <select id="takenBy" name="takenBy" required>
+        <option value="">Loading collectors...</option>
+      </select>
+
+      <div style="margin-top: 1rem;">
+        <button type="submit">Submit Order</button>
+      </div>
+      <div id="orderStatus" class="msg"></div>
+    </form>
+  </section>
+
+  <section>
+    <h2>Leaderboard</h2>
+    <button id="refreshBtn" type="button">Refresh</button>
+    <table>
+      <thead>
+        <tr>
+          <th>Collector</th>
+          <th>Orders</th>
+          <th>Biryani</th>
+          <th>Amount</th>
+        </tr>
+      </thead>
+      <tbody id="leaderboardBody">
+        <tr><td colspan="4">Loading...</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Admin: Manage Collectors</h2>
+    <label for="adminToken">Admin Token</label>
+    <input id="adminToken" type="password" placeholder="Enter admin token" />
+
+    <label for="newCollector">Collector Name</label>
+    <input id="newCollector" type="text" placeholder="e.g., Ali" />
+
+    <div style="margin-top: 0.75rem;">
+      <button id="addCollectorBtn" type="button">Add Collector</button>
+      <button id="removeCollectorBtn" type="button">Remove Collector</button>
+    </div>
+    <div id="adminStatus" class="msg"></div>
+  </section>
+
+  <script src="./app.js"></script>
+</body>
+</html>
