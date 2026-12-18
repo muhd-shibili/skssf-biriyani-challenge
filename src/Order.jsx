@@ -1,7 +1,8 @@
 import {useState,useEffect} from 'react';
-import {post,money,fmtDate} from './api';
+import {post,money,fmtDate,mlDates} from './api';
 import Select from './Select';
 const C = window.CONFIG;
+const FALLBACK_DATES = C.DELIVERY_DATES || ['2026-12-23','2026-12-24'];   // only used if the backend can't be reached
 
 function Field({label,err,plain,children}) {
   const W = plain ? 'div' : 'label';
@@ -9,13 +10,21 @@ function Field({label,err,plain,children}) {
 }
 
 export default function Order() {
-  const [f,setF] = useState({name:'',place:'',address:'',contact:'',count:1,date:C.DELIVERY_DATE||'',takenBy:'',payment:'',website:''});
+  const [f,setF] = useState({name:'',place:'',address:'',contact:'',count:1,date:'',takenBy:'',payment:'',website:''});
   const [errs,setErrs] = useState({}), [busy,setBusy] = useState(false), [fail,setFail] = useState(''), [done,setDone] = useState(null);
-  const [people,setPeople] = useState(()=>{ try { return JSON.parse(sessionStorage.getItem('ppl')); } catch { return null; } });
+  const [meta,setMeta] = useState(()=>{ try { return JSON.parse(sessionStorage.getItem('meta')); } catch { return null; } });
+
   useEffect(()=>{
-    post({action:'collectors'}).then(j=>{ const l = j.ok && j.people.length ? j.people : C.COLLECTORS; setPeople(l); try { sessionStorage.setItem('ppl',JSON.stringify(l)); } catch {} })
-      .catch(()=>setPeople(p=>p||C.COLLECTORS));
+    post({action:'meta'}).then(j=>{
+      if (!j.ok || !Array.isArray(j.people) || !Array.isArray(j.dates)) throw new Error('meta');
+      const m = {people: j.people.length ? j.people : C.COLLECTORS, dates: j.dates.length ? j.dates : FALLBACK_DATES};
+      setMeta(m); try { sessionStorage.setItem('meta',JSON.stringify(m)); } catch {}
+    }).catch(()=>setMeta(m=>m || {people:C.COLLECTORS, dates:FALLBACK_DATES}));
   },[]);
+  const dates = meta ? meta.dates : FALLBACK_DATES, people = meta ? meta.people : null;
+  useEffect(()=>{ if (dates.length === 1) setF(s=>s.date ? s : {...s,date:dates[0]}); },[dates]);
+  const ml = mlDates(dates);
+
   const set = k => e => setF({...f,[k]:e.target.value});
   const count = parseInt(f.count) || 0;
   const step = n => setF({...f,count:Math.min(C.MAX_COUNT,Math.max(1,count+n))});
@@ -29,18 +38,18 @@ export default function Order() {
     if (d.place.length < 2) x.place = 'സ്ഥലം നൽകുക · Enter your place';
     if (!/^[6-9]\d{9}$/.test(d.contact)) x.contact = '10 അക്ക നമ്പർ നൽകുക · Enter a valid 10-digit number';
     if (!(count >= 1 && count <= C.MAX_COUNT)) x.count = `1–${C.MAX_COUNT}`;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date) || (C.DATE_MIN && d.date < C.DATE_MIN) || (C.DATE_MAX && d.date > C.DATE_MAX)) x.date = 'തീയതി തിരഞ്ഞെടുക്കുക · Choose a valid date';
+    if (!dates.includes(d.date)) x.date = 'ഡെലിവറി തീയതി തിരഞ്ഞെടുക്കുക · Choose a delivery date';
     if (!d.takenBy) x.takenBy = 'ഓർഡർ എടുത്തയാളെ തിരഞ്ഞെടുക്കുക · Select one';
     if (!d.payment) x.payment = 'UPI അല്ലെങ്കിൽ Cash തിരഞ്ഞെടുക്കുക · Choose one';
     setErrs(x); if (Object.keys(x).length) return;
     setBusy(true);
     try {
       const j = await post(d);
-      if (!j.ok) throw new Error(j.error);
+      if (!j.ok) throw new Error(j.error === 'server error' ? 'Server error. Please try again.' : j.error);
       setDone({id:j.id,count,payment:d.payment,date:d.date}); scrollTo(0,0);
     } catch (er) {
       if (er.message === 'DUPLICATE') { setErrs({contact:'ഈ നമ്പറിൽ നിന്ന് ഇതിനകം ഓർഡർ ലഭിച്ചു · This number has already placed an order'}); setFail('മാറ്റം വരുത്താൻ വിളിക്കുക · To change your order call 83019 62235'); return; }
-      setFail(er.message && er.message.length < 80 && er.message !== 'Failed to fetch' ? er.message : 'Could not send. Check your connection and try again.');
+      setFail(er.message && er.message.length < 90 && er.message !== 'Failed to fetch' ? er.message : 'Could not send. Check your connection and try again.');
     } finally { setBusy(false); }
   }
 
@@ -49,7 +58,7 @@ export default function Order() {
       <p className="tag">സേവന ഖിസ്സകളൊരുക്കാൻ<br/>സ്നേഹത്തിൻ കരുതലേകാം</p>
       <h1 className="title">ബിരിയാണി<br/>ചലഞ്ച്</h1>
       <div className="meta">
-        <div className="date">2026 ഡിസംബർ 23<small>ബുധൻ</small></div>
+        <div className="date">{ml.line}<small>{ml.wd}</small></div>
         <div className="burst"><div><b>{C.PRICE}</b><br/>രൂപ</div></div>
       </div>
 
@@ -73,7 +82,9 @@ export default function Order() {
             <button type="button" onClick={()=>step(1)} aria-label="Increase">+</button>
           </div>
         </Field>
-        <Field label="ഡെലിവറി തീയതി · Delivery date" err={errs.date}><input type="date" value={f.date} onChange={set('date')} min={C.DATE_MIN} max={C.DATE_MAX}/></Field>
+        <Field plain label="ഡെലിവറി തീയതി · Delivery date" err={errs.date}>
+          <Select label="Delivery date" value={f.date} onChange={v=>setF({...f,date:v})} options={dates.map(d=>({value:d,label:fmtDate(d)}))} placeholder="Select delivery date" invalid={!!errs.date}/>
+        </Field>
         <Field plain label="ഓർഡർ എടുത്തത് · Taken by" err={errs.takenBy}>
           <Select label="Taken by" value={f.takenBy} onChange={v=>setF({...f,takenBy:v})} options={people||[]} placeholder={people?'Select who took the order':'Loading…'} invalid={!!errs.takenBy}/>
         </Field>

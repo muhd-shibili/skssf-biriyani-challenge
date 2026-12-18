@@ -13,7 +13,7 @@ export default function Select({value,onChange,options,placeholder='Select…',l
     document.addEventListener('pointerdown', h);
     return () => document.removeEventListener('pointerdown', h);
   }, [open]);
-  useEffect(() => { if (open && hi >= 0) list.current?.children[hi]?.scrollIntoView({block:'nearest'}); }, [hi,open]);
+  useEffect(() => { if (open && hi >= 0) list.current?.children[hi]?.scrollIntoView?.({block:'nearest'}); }, [hi,open]);
 
   const pick = o => { onChange(o.value); setOpen(false); };
   const toggle = () => { setOpen(!open); setHi(idx()); };

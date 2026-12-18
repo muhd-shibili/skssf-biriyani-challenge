@@ -1,5 +1,5 @@
 import {useState,useMemo,useEffect,useCallback,useRef} from 'react';
-import {post,money,fmtShort} from './api';
+import {post,money,fmtShort,normRow,mlDates} from './api';
 import Select from './Select';
 import {useCount,hue} from './hooks';
 const C = window.CONFIG, P = C.PRICE;
@@ -25,15 +25,16 @@ const Chip = ({c,children}) => <span className={'chip '+c}>{children}</span>;
 
 function Card({r,view,i,out,fl,on}) {
   const ph = r.contact.replace(/\D/g,'');
+  const when = r.date ? fmtShort(r.date) : 'the delivery date';
   const msg = view==='delivery'
     ? `Hello ${r.name}, your Biryani Challenge order #${r.id} (${r.count} biryani) is out for delivery. – SKSSF Hajiroad`
-    : `Hello ${r.name}, your Biryani Challenge order #${r.id} (${r.count} × ₹${P} = ₹${r.count*P}) for 23 Dec is confirmed. Thank you! – SKSSF Hajiroad`;
+    : `Hello ${r.name}, your Biryani Challenge order #${r.id} (${r.count} × ₹${P} = ₹${r.count*P}) for ${when} is confirmed. Thank you! – SKSSF Hajiroad`;
   return <article className={'o'+(r.status==='Cancelled'?' dim':'')+(out?' out':'')+(fl?' fl':'')} style={{'--i':Math.min(i,10)}}>
     <div className="oh"><div><h3>{r.name}</h3><small>{r.place} · {r.contact}</small>{r.address && <small className="addr">📍 {r.address}</small>}</div>
       <div className="cnt">{r.count}<small>{money(r.count*P)}</small></div></div>
     <div className="tags"><Chip c={r.status}>{r.status}</Chip><Chip c={r.payment}>{r.payment}</Chip><Chip c="who">{r.takenBy}</Chip>{r.date && <Chip c="dt">📅 {fmtShort(r.date)}</Chip>}
       {r.delivery==='Delivered' && <Chip c="Delivered">Delivered</Chip>}
-      <small className="mut">#{r.id} · {new Date(r.time).toLocaleString()}</small></div>
+      <small className="mut">#{r.id}{r.time ? ' · '+new Date(r.time).toLocaleString() : ''}</small></div>
     <div className="acts">
       <a href={'tel:+91'+ph}>📞 Call</a>
       <a href={`https://wa.me/91${ph}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noopener noreferrer">💬 WhatsApp</a>
@@ -49,7 +50,7 @@ function Card({r,view,i,out,fl,on}) {
   </article>;
 }
 
-function Pane({view,rows,act,show,people}) {
+function Pane({view,rows,act,show,people,allDates}) {
   const isO = view==='orders';
   const [q,setQ] = useState(''), [chip,setChip] = useState(isO?'':'Not Delivered'), [mode,setMode] = useState('all');
   const [taker,setTaker] = useState(''), [place,setPlace] = useState(''), [dt,setDt] = useState(''), [pay,setPay] = useState(''), [sk,setSk] = useState('time'), [asc,setAsc] = useState(false);
@@ -60,7 +61,7 @@ function Pane({view,rows,act,show,people}) {
   const takers = useMemo(()=>[...new Set((people.length?people:C.COLLECTORS).concat(rows.map(r=>r.takenBy)))].sort(),[rows,people]);
 
   const places = useMemo(()=>{ const m = new Map(); rows.forEach(r=>{const k=r.place.trim().toLowerCase(); if (k&&!m.has(k)) m.set(k,r.place.trim());}); return [...m.entries()].sort((a,b)=>a[1].localeCompare(b[1])); },[rows]);
-  const dates = useMemo(()=>[...new Set(rows.map(r=>r.date).filter(Boolean))].sort(),[rows]);
+  const dates = useMemo(()=>[...new Set([...allDates,...rows.map(r=>r.date)].filter(Boolean))].sort(),[rows,allDates]);
   const list = useMemo(()=>{
     const v = base.filter(r=>(!chip||key(r)===chip)&&(!taker||r.takenBy===taker)&&(!pay||r.payment===pay)&&(!place||r.place.trim().toLowerCase()===place)&&(!dt||r.date===dt)&&
       (!q||(r.name+r.place+r.address+r.date+r.contact+r.id+r.takenBy).toLowerCase().includes(q.toLowerCase())));
@@ -140,7 +141,7 @@ function People({show,people,rows,onAdd,onDel}) {
       <p className="note">People added here appear in the order form's “Taken by” list.</p>
       <form className="padd" onSubmit={add}><input value={name} onChange={e=>setName(e.target.value)} placeholder="Add a person's name" maxLength={40} aria-label="Name"/>
         <button className="btn sm" disabled={busy||!name.trim()}>{busy?'…':'+ Add'}</button></form>
-      {!people.length && <p className="center">No people added yet. The form is using the names in config.js.</p>}
+      {!people.length && <p className="center">No people added yet. The order form is using the names in config.js until you add someone here.</p>}
       {people.map((p,i)=>{ const [o,b] = stat(p); return <div className="prow" key={p} style={{'--i':Math.min(i,10)}}>
         <span className="av" style={{background:`hsl(${hue(p)} 60% 42%)`}}>{p.slice(0,1).toUpperCase()}</span>
         <div className="gn"><b>{p}</b><small>{o} order{o===1?'':'s'} · {b} biryani</small></div>
@@ -152,15 +153,25 @@ function People({show,people,rows,onAdd,onDel}) {
 }
 
 function Dash({tok,out}) {
-  const [people,setPeople] = useState([]), [rows,setRows] = useState(null), [view,setView] = useState('orders'), [toast,setToast] = useState('');
+  const [people,setPeople] = useState([]), [allDates,setAllDates] = useState([]), [rows,setRows] = useState(null), [view,setView] = useState('orders'), [toast,setToast] = useState('');
   const flash = m => { setToast(m); setTimeout(()=>setToast(''),2600); };
   const call = useCallback(async d => {
     const j = await post({...d,token:tok});
     if (j.error==='auth') { out(); throw new Error('Session expired'); }
+    if (j.error==='bad request') throw new Error('Backend is outdated – paste the latest Code.gs and deploy a New version');
     return j;
   },[tok]);
   const load = useCallback(async () => {
-    try { const [j,p] = await Promise.all([call({action:'list'}),call({action:'collectors'})]); setRows(j.rows||[]); setPeople(p.people||[]); } catch (e) { flash(e.message); setRows(r=>r||[]); }
+    try {
+      const j = await call({action:'list'});
+      if (!j.ok || !Array.isArray(j.rows)) throw new Error(j.detail || j.error || 'Orders could not be loaded');
+      setRows(j.rows.map(normRow));
+    } catch (e) { flash(e.message); setRows(r=>r||[]); }
+    try {
+      const m = await call({action:'meta'});
+      if (!m.ok || !Array.isArray(m.people)) throw new Error('Backend is outdated – paste the latest Code.gs and deploy a New version');
+      setPeople(m.people); setAllDates(Array.isArray(m.dates)?m.dates:[]);
+    } catch (e) { flash(e.message); }
   },[call]);
   useEffect(()=>{load()},[load]);
   const patch = async (r,p,req) => {
@@ -173,9 +184,9 @@ function Dash({tok,out}) {
     del:async r=>{ const prev = rows; setRows(rs=>rs.filter(x=>x.id!==r.id));
       try { const j = await call({action:'delete',id:r.id}); if (!j.ok) throw new Error(j.error); } catch (e) { setRows(prev); flash(e.message); } }
   };
-  const addP = async name => { try { const j = await call({action:'addCollector',name}); if (!j.ok) { flash(j.error||'Failed'); return false; } setPeople(j.people); flash('Added '+name); return true; } catch (e) { flash(e.message); return false; } };
+  const addP = async name => { try { const j = await call({action:'addCollector',name}); if (!j.ok || !Array.isArray(j.people)) { flash(j.detail||j.error||'Could not add – backend is outdated'); return false; } setPeople(j.people); flash('Added '+name); return true; } catch (e) { flash(e.message); return false; } };
   const delP = async name => { if (!confirm(`Remove ${name} from the list? Their past orders stay.`)) return;
-    try { const j = await call({action:'removeCollector',name}); if (j.ok) setPeople(j.people); else flash(j.error||'Failed'); } catch (e) { flash(e.message); } };
+    try { const j = await call({action:'removeCollector',name}); if (j.ok && Array.isArray(j.people)) setPeople(j.people); else flash(j.detail||j.error||'Failed'); } catch (e) { flash(e.message); } };
   const exportCsv = () => {
     const h = ['id','time','name','place','contact','count','amount','status','takenBy','payment','delivery','address','date'];
     const q = s => '"'+String(s).replace(/"/g,'""')+'"';
@@ -188,14 +199,14 @@ function Dash({tok,out}) {
       <div className="tb"><span className="pill">● Admin · SKSSF ഹാജിറോഡ്</span>
         <div><button className="g" onClick={load} aria-label="Refresh">⟳ Refresh</button><button className="g" onClick={exportCsv} disabled={!rows}>⬇ CSV</button><button className="g" onClick={out}>Sign out</button></div></div>
       <h1 className="title ttl">ബിരിയാണി ചലഞ്ച്</h1>
-      <div className="dline"><span>2026 ഡിസംബർ 23 · ബുധൻ</span><span>₹{P} / biryani</span></div>
+      <div className="dline">{allDates.length>0 && <span>{mlDates(allDates).line} · {mlDates(allDates).wd}</span>}<span>₹{P} / biryani</span></div>
     </header>
     <nav className="seg" data-v={view}><i/>
       <button className={view==='orders'?'on':''} onClick={()=>setView('orders')}>📋 Orders <em>{rows?rows.length:'–'}</em></button>
       <button className={view==='delivery'?'on':''} onClick={()=>setView('delivery')}>🚚 Delivery <em>{rows?nDel:'–'}</em></button>
       <button className={view==='people'?'on':''} onClick={()=>setView('people')}>👥 People <em>{people.length}</em></button></nav>
     {rows===null ? <div className="skel">{[1,2,3].map(i=><div key={i}/>)}</div> :
-      <div className="panes"><Pane view="orders" rows={rows} act={act} people={people} show={view==='orders'}/><Pane view="delivery" rows={rows} act={act} people={people} show={view==='delivery'}/>
+      <div className="panes"><Pane view="orders" rows={rows} act={act} people={people} allDates={allDates} show={view==='orders'}/><Pane view="delivery" rows={rows} act={act} people={people} allDates={allDates} show={view==='delivery'}/>
         <People show={view==='people'} people={people} rows={rows} onAdd={addP} onDel={delP}/></div>}
     {toast && <div className="toast" role="status">{toast}</div>}
   </div>;
