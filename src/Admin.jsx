@@ -1,22 +1,9 @@
 import {useState,useMemo,useEffect,useCallback,useRef} from 'react';
-import {post,money} from './api';
+import {post,money,fmtShort} from './api';
 import Select from './Select';
+import {useCount,hue} from './hooks';
 const C = window.CONFIG, P = C.PRICE;
-const hue = s => [...s].reduce((a,c)=>a+c.charCodeAt(0),0)*37%360;
 
-function useCount(n) {
-  const [v,setV] = useState(n), ref = useRef(n);
-  useEffect(()=>{
-    const from = ref.current;
-    if (from===n) return;
-    if (matchMedia('(prefers-reduced-motion:reduce)').matches) { ref.current=n; setV(n); return; }
-    const t0 = performance.now(); let id;
-    const step = t => { const k = Math.min(1,(t-t0)/500); setV(Math.round(from+(n-from)*(1-Math.pow(1-k,3))));
-      if (k<1) id = requestAnimationFrame(step); else ref.current = n; };
-    id = requestAnimationFrame(step); return ()=>cancelAnimationFrame(id);
-  },[n]);
-  return v;
-}
 function Stat({v,label,cur}) { const n = useCount(v); return <div className="stat"><b>{cur?money(n):n}</b><span>{label}</span></div>; }
 
 function Login({done}) {
@@ -44,7 +31,7 @@ function Card({r,view,i,out,fl,on}) {
   return <article className={'o'+(r.status==='Cancelled'?' dim':'')+(out?' out':'')+(fl?' fl':'')} style={{'--i':Math.min(i,10)}}>
     <div className="oh"><div><h3>{r.name}</h3><small>{r.place} · {r.contact}</small>{r.address && <small className="addr">📍 {r.address}</small>}</div>
       <div className="cnt">{r.count}<small>{money(r.count*P)}</small></div></div>
-    <div className="tags"><Chip c={r.status}>{r.status}</Chip><Chip c={r.payment}>{r.payment}</Chip><Chip c="who">{r.takenBy}</Chip>
+    <div className="tags"><Chip c={r.status}>{r.status}</Chip><Chip c={r.payment}>{r.payment}</Chip><Chip c="who">{r.takenBy}</Chip>{r.date && <Chip c="dt">📅 {fmtShort(r.date)}</Chip>}
       {r.delivery==='Delivered' && <Chip c="Delivered">Delivered</Chip>}
       <small className="mut">#{r.id} · {new Date(r.time).toLocaleString()}</small></div>
     <div className="acts">
@@ -62,23 +49,24 @@ function Card({r,view,i,out,fl,on}) {
   </article>;
 }
 
-function Pane({view,rows,act,show,collectors}) {
+function Pane({view,rows,act,show,people}) {
   const isO = view==='orders';
   const [q,setQ] = useState(''), [chip,setChip] = useState(isO?'':'Not Delivered'), [mode,setMode] = useState('all');
-  const [taker,setTaker] = useState(''), [place,setPlace] = useState(''), [pay,setPay] = useState(''), [sk,setSk] = useState('time'), [asc,setAsc] = useState(false);
+  const [taker,setTaker] = useState(''), [place,setPlace] = useState(''), [dt,setDt] = useState(''), [pay,setPay] = useState(''), [sk,setSk] = useState('time'), [asc,setAsc] = useState(false);
   const [more,setMore] = useState(false), [shut,setShut] = useState({}), [gone,setGone] = useState({}), [fl,setFl] = useState(null);
   const base = useMemo(()=>isO?rows:rows.filter(r=>r.status==='Confirmed'),[rows,isO]);
   const key = r => isO?r.status:r.delivery;
   const chips = isO ? [['','All'],['Pending','Pending'],['Confirmed','Confirmed'],['Cancelled','Cancelled']] : [['Not Delivered','To deliver'],['Delivered','Delivered'],['','All']];
-  const takers = useMemo(()=>[...new Set((collectors||C.COLLECTORS).concat(rows.map(r=>r.takenBy)))].sort(),[rows,collectors]);
+  const takers = useMemo(()=>[...new Set((people.length?people:C.COLLECTORS).concat(rows.map(r=>r.takenBy)))].sort(),[rows,people]);
 
   const places = useMemo(()=>{ const m = new Map(); rows.forEach(r=>{const k=r.place.trim().toLowerCase(); if (k&&!m.has(k)) m.set(k,r.place.trim());}); return [...m.entries()].sort((a,b)=>a[1].localeCompare(b[1])); },[rows]);
+  const dates = useMemo(()=>[...new Set(rows.map(r=>r.date).filter(Boolean))].sort(),[rows]);
   const list = useMemo(()=>{
-    const v = base.filter(r=>(!chip||key(r)===chip)&&(!taker||r.takenBy===taker)&&(!pay||r.payment===pay)&&(!place||r.place.trim().toLowerCase()===place)&&
-      (!q||(r.name+r.place+r.address+r.contact+r.id+r.takenBy).toLowerCase().includes(q.toLowerCase())));
+    const v = base.filter(r=>(!chip||key(r)===chip)&&(!taker||r.takenBy===taker)&&(!pay||r.payment===pay)&&(!place||r.place.trim().toLowerCase()===place)&&(!dt||r.date===dt)&&
+      (!q||(r.name+r.place+r.address+r.date+r.contact+r.id+r.takenBy).toLowerCase().includes(q.toLowerCase())));
     v.sort((a,b)=>sk==='count'?a.count-b.count:String(a[sk]).localeCompare(String(b[sk]),undefined,{numeric:true}));
     return asc?v:v.reverse();
-  },[base,chip,taker,pay,place,q,sk,asc]);
+  },[base,chip,taker,pay,place,dt,q,sk,asc]);
   const groups = useMemo(()=>{
     if (mode==='all') return [['',list]];
     const m = new Map(); list.forEach(r=>{ const lbl = mode==='place' ? r.place.trim().replace(/\s+/g,' ') : r.takenBy, k = lbl.toLowerCase();
@@ -117,8 +105,9 @@ function Pane({view,rows,act,show,collectors}) {
       {more && <div className="mi">
         <Select label="Taken by" value={taker} onChange={setTaker} options={[{value:'',label:'All takers'},...takers]} />
         <Select label="Place" value={place} onChange={setPlace} options={[{value:'',label:'All places'},...places.map(([k,l])=>({value:k,label:l}))]} />
+        <Select label="Date" value={dt} onChange={setDt} options={[{value:'',label:'All dates'},...dates.map(d=>({value:d,label:fmtShort(d)}))]} />
         <Select label="Payment" value={pay} onChange={setPay} options={[{value:'',label:'UPI + Cash'},'UPI','Cash']} />
-        <Select label="Sort" value={sk} onChange={setSk} options={[{value:'time',label:'Sort: Time'},{value:'place',label:'Sort: Place'},{value:'name',label:'Sort: Name'},{value:'count',label:'Sort: Count'},{value:'takenBy',label:'Sort: Taken by'},{value:'payment',label:'Sort: Payment'},{value:'status',label:'Sort: Status'}]} />
+        <Select label="Sort" value={sk} onChange={setSk} options={[{value:'time',label:'Sort: Time'},{value:'date',label:'Sort: Delivery date'},{value:'place',label:'Sort: Place'},{value:'name',label:'Sort: Name'},{value:'count',label:'Sort: Count'},{value:'takenBy',label:'Sort: Taken by'},{value:'payment',label:'Sort: Payment'},{value:'status',label:'Sort: Status'}]} />
         <button className="g" onClick={()=>setAsc(!asc)}>{asc?'↑ Ascending':'↓ Descending'}</button></div>}
       <div className="plist">
         {!list.length && <p className="center">No orders here.</p>}
@@ -140,72 +129,30 @@ function Pane({view,rows,act,show,collectors}) {
   </section>;
 }
 
-// NEW: manage order-takers. Everyone added here appears in the user form.
-function Team({tok,rows,out}) {
-  const [list,setList] = useState(null), [name,setName] = useState(''), [busy,setBusy] = useState(false), [msg,setMsg] = useState('');
-  const call = async d => {
-    const j = await post({...d,token:tok});
-    if (j.error==='auth') { out(); throw new Error('Session expired'); }
-    return j;
-  };
-  const load = useCallback(async () => {
-    try { const j = await call({action:'collectors'}); setList(j.rows||[]); }
-    catch (e) { if (e.message!=='Session expired') setMsg(e.message); }
-  },[tok]); // eslint-disable-line
-  useEffect(()=>{load()},[load]);
-
-  const mine = n => (rows||[]).filter(r=>r.takenBy===n && r.status!=='Cancelled');
-  const nBiryani = n => mine(n).reduce((s,r)=>s+r.count,0);
-  const nAmount = n => mine(n).reduce((s,r)=>s+r.count*P,0);
-
-  async function add(e) {
-    e.preventDefault(); const v = name.trim();
-    if (v.length < 2) return setMsg('Enter a name (min 2 characters)');
-    if ((list||[]).some(x=>x.toLowerCase()===v.toLowerCase())) return setMsg('That name is already added');
-    setBusy(true); setMsg('');
-    try {
-      const j = await call({action:'addCollector',name:v});
-      if (!j.ok) throw new Error(j.error);
-      setName(''); await load();
-    } catch (e2) { setMsg(e2.message); } finally { setBusy(false); }
-  }
-  async function del(n) {
-    if (!confirm(`Remove "${n}" from the list? (Past orders keep the name.)`)) return;
-    try { const j = await call({action:'removeCollector',name:n}); if (!j.ok) throw new Error(j.error); await load(); }
-    catch (e) { setMsg(e.message); }
-  }
-
-  const ranked = useMemo(()=>(list||[]).map(n=>({n,o:mine(n).length})).sort((a,b)=>b.o-a.o),[list,rows]);
-  return <section className="pane team show">
-    <header className="ph"><h2>👥 Order takers</h2><span className="bdg">{list?list.length:'–'}</span></header>
+function People({show,people,rows,onAdd,onDel}) {
+  const [name,setName] = useState(''), [busy,setBusy] = useState(false);
+  const stat = p => { const a = rows.filter(r=>r.takenBy.toLowerCase()===p.toLowerCase()&&r.status!=='Cancelled'); return [a.length,a.reduce((s,r)=>s+r.count,0)]; };
+  const link = location.href.split('#')[0].replace(/admin(\.html)?\/?$/i,'') + '#leaderboard';
+  const add = async e => { e.preventDefault(); if (!name.trim()) return; setBusy(true); if (await onAdd(name.trim())) setName(''); setBusy(false); };
+  return <section className={'pane people'+(show?' show':'')}>
+    <header className="ph"><h2>👥 People</h2><span className="bdg" key={people.length}>{people.length}</span></header>
     <div className="pb">
-      <form className="card addc" onSubmit={add}>
-        <div className="field"><label>New person<input value={name} onChange={e=>setName(e.target.value)} maxLength={40} placeholder="Name of the person taking orders" autoComplete="off"/></label></div>
-        <button className="btn" disabled={busy}>{busy?'Adding…':'+ Add'}</button>
-      </form>
-      {msg && <div className="err" role="alert">{msg}</div>}
-      <div className="stats">
-        <Stat v={list?list.length:0} label="People"/>
-        <Stat v={(rows||[]).filter(r=>r.status!=='Cancelled').length} label="Orders taken"/>
-        <Stat v={(rows||[]).filter(r=>r.status!=='Cancelled').reduce((s,r)=>s+r.count,0)} label="Biryani"/>
-      </div>
-      <div className="plist">
-        {list===null && <p className="center">Loading…</p>}
-        {list && !list.length && <p className="center">No one added yet. Add the people who take orders.</p>}
-        {ranked.map(({n,o},i)=><article className="o" style={{'--i':Math.min(i,10)}} key={n}>
-          <div className="oh"><div><h3>{i===0&&o>0?'🥇 ':i===1&&o>0?'🥈 ':i===2&&o>0?'🥉 ':''}{n}</h3>
-            <small>{o} order{o===1?'':'s'} · {nBiryani(n)} biryani · {money(nAmount(n))}</small></div>
-            <div className="cnt">{o}<small>orders</small></div></div>
-          <div className="acts"><button className="g" onClick={()=>del(n)}>Remove</button></div>
-        </article>)}
-      </div>
+      <p className="note">People added here appear in the order form's “Taken by” list.</p>
+      <form className="padd" onSubmit={add}><input value={name} onChange={e=>setName(e.target.value)} placeholder="Add a person's name" maxLength={40} aria-label="Name"/>
+        <button className="btn sm" disabled={busy||!name.trim()}>{busy?'…':'+ Add'}</button></form>
+      {!people.length && <p className="center">No people added yet. The form is using the names in config.js.</p>}
+      {people.map((p,i)=>{ const [o,b] = stat(p); return <div className="prow" key={p} style={{'--i':Math.min(i,10)}}>
+        <span className="av" style={{background:`hsl(${hue(p)} 60% 42%)`}}>{p.slice(0,1).toUpperCase()}</span>
+        <div className="gn"><b>{p}</b><small>{o} order{o===1?'':'s'} · {b} biryani</small></div>
+        <button className="g" onClick={()=>onDel(p)}>Remove</button></div>; })}
+      <div className="share"><a href="#leaderboard" target="_blank" rel="noopener noreferrer">🏆 Open leaderboard</a>
+        <button className="g" onClick={()=>navigator.clipboard?.writeText(link).then(()=>alert('Link copied'))}>Copy public link</button></div>
     </div>
   </section>;
 }
 
 function Dash({tok,out}) {
-  const [rows,setRows] = useState(null), [view,setView] = useState('orders'), [toast,setToast] = useState('');
-  const [colls,setColls] = useState(C.COLLECTORS || []);
+  const [people,setPeople] = useState([]), [rows,setRows] = useState(null), [view,setView] = useState('orders'), [toast,setToast] = useState('');
   const flash = m => { setToast(m); setTimeout(()=>setToast(''),2600); };
   const call = useCallback(async d => {
     const j = await post({...d,token:tok});
@@ -213,11 +160,7 @@ function Dash({tok,out}) {
     return j;
   },[tok]);
   const load = useCallback(async () => {
-    try {
-      const [j,c] = await Promise.all([call({action:'list'}), call({action:'collectors'}).catch(()=>null)]);
-      setRows(j.rows||[]);
-      if (c && c.ok && c.rows && c.rows.length) setColls(c.rows);
-    } catch (e) { flash(e.message); setRows(r=>r||[]); }
+    try { const [j,p] = await Promise.all([call({action:'list'}),call({action:'collectors'})]); setRows(j.rows||[]); setPeople(p.people||[]); } catch (e) { flash(e.message); setRows(r=>r||[]); }
   },[call]);
   useEffect(()=>{load()},[load]);
   const patch = async (r,p,req) => {
@@ -230,8 +173,11 @@ function Dash({tok,out}) {
     del:async r=>{ const prev = rows; setRows(rs=>rs.filter(x=>x.id!==r.id));
       try { const j = await call({action:'delete',id:r.id}); if (!j.ok) throw new Error(j.error); } catch (e) { setRows(prev); flash(e.message); } }
   };
+  const addP = async name => { try { const j = await call({action:'addCollector',name}); if (!j.ok) { flash(j.error||'Failed'); return false; } setPeople(j.people); flash('Added '+name); return true; } catch (e) { flash(e.message); return false; } };
+  const delP = async name => { if (!confirm(`Remove ${name} from the list? Their past orders stay.`)) return;
+    try { const j = await call({action:'removeCollector',name}); if (j.ok) setPeople(j.people); else flash(j.error||'Failed'); } catch (e) { flash(e.message); } };
   const exportCsv = () => {
-    const h = ['id','time','name','place','contact','count','amount','status','takenBy','payment','delivery','address'];
+    const h = ['id','time','name','place','contact','count','amount','status','takenBy','payment','delivery','address','date'];
     const q = s => '"'+String(s).replace(/"/g,'""')+'"';
     const t = [h.join(',')].concat(rows.map(r=>h.map(k=>q(r[k])).join(','))).join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/csv'})); a.download = 'biryani-orders.csv'; a.click();
@@ -240,17 +186,17 @@ function Dash({tok,out}) {
   return <div className="adm">
     <header className="hero">
       <div className="tb"><span className="pill">● Admin · SKSSF ഹാജിറോഡ്</span>
-        <div><a className="g" href="#leaderboard" target="_blank" rel="noopener noreferrer">🏆 Board</a><button className="g" onClick={load} aria-label="Refresh">⟳ Refresh</button><button className="g" onClick={exportCsv} disabled={!rows}>⬇ CSV</button><button className="g" onClick={out}>Sign out</button></div></div>
+        <div><button className="g" onClick={load} aria-label="Refresh">⟳ Refresh</button><button className="g" onClick={exportCsv} disabled={!rows}>⬇ CSV</button><button className="g" onClick={out}>Sign out</button></div></div>
       <h1 className="title ttl">ബിരിയാണി ചലഞ്ച്</h1>
       <div className="dline"><span>2026 ഡിസംബർ 23 · ബുധൻ</span><span>₹{P} / biryani</span></div>
     </header>
-    <nav className="seg seg3" data-v={view}><i/>
+    <nav className="seg" data-v={view}><i/>
       <button className={view==='orders'?'on':''} onClick={()=>setView('orders')}>📋 Orders <em>{rows?rows.length:'–'}</em></button>
       <button className={view==='delivery'?'on':''} onClick={()=>setView('delivery')}>🚚 Delivery <em>{rows?nDel:'–'}</em></button>
-      <button className={view==='team'?'on':''} onClick={()=>setView('team')}>👥 Team <em>{rows?new Set(rows.map(r=>r.takenBy)).size:'–'}</em></button></nav>
+      <button className={view==='people'?'on':''} onClick={()=>setView('people')}>👥 People <em>{people.length}</em></button></nav>
     {rows===null ? <div className="skel">{[1,2,3].map(i=><div key={i}/>)}</div> :
-      view==='team' ? <Team tok={tok} rows={rows} out={out}/> :
-      <div className="panes"><Pane view="orders" rows={rows} act={act} collectors={colls} show={view==='orders'}/><Pane view="delivery" rows={rows} act={act} collectors={colls} show={view==='delivery'}/></div>}
+      <div className="panes"><Pane view="orders" rows={rows} act={act} people={people} show={view==='orders'}/><Pane view="delivery" rows={rows} act={act} people={people} show={view==='delivery'}/>
+        <People show={view==='people'} people={people} rows={rows} onAdd={addP} onDel={delP}/></div>}
     {toast && <div className="toast" role="status">{toast}</div>}
   </div>;
 }

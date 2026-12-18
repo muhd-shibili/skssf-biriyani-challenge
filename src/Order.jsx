@@ -1,5 +1,5 @@
 import {useState,useEffect} from 'react';
-import {post,money} from './api';
+import {post,money,fmtDate} from './api';
 import Select from './Select';
 const C = window.CONFIG;
 
@@ -9,19 +9,16 @@ function Field({label,err,plain,children}) {
 }
 
 export default function Order() {
-  const [f,setF] = useState({name:'',place:'',address:'',contact:'',count:1,takenBy:'',payment:'',website:''});
+  const [f,setF] = useState({name:'',place:'',address:'',contact:'',count:1,date:C.DELIVERY_DATE||'',takenBy:'',payment:'',website:''});
   const [errs,setErrs] = useState({}), [busy,setBusy] = useState(false), [fail,setFail] = useState(''), [done,setDone] = useState(null);
-  const [collectors,setCollectors] = useState(C.COLLECTORS || []);
+  const [people,setPeople] = useState(()=>{ try { return JSON.parse(sessionStorage.getItem('ppl')); } catch { return null; } });
+  useEffect(()=>{
+    post({action:'collectors'}).then(j=>{ const l = j.ok && j.people.length ? j.people : C.COLLECTORS; setPeople(l); try { sessionStorage.setItem('ppl',JSON.stringify(l)); } catch {} })
+      .catch(()=>setPeople(p=>p||C.COLLECTORS));
+  },[]);
   const set = k => e => setF({...f,[k]:e.target.value});
   const count = parseInt(f.count) || 0;
   const step = n => setF({...f,count:Math.min(C.MAX_COUNT,Math.max(1,count+n))});
-
-  // Live list of order-takers managed by admin (falls back to CONFIG.COLLECTORS)
-  useEffect(() => {
-    post({action:'collectors'})
-      .then(j => { if (j.ok && j.rows && j.rows.length) setCollectors(j.rows); })
-      .catch(() => {});
-  }, []);
 
   async function submit(e) {
     e.preventDefault(); setFail('');
@@ -32,21 +29,17 @@ export default function Order() {
     if (d.place.length < 2) x.place = 'സ്ഥലം നൽകുക · Enter your place';
     if (!/^[6-9]\d{9}$/.test(d.contact)) x.contact = '10 അക്ക നമ്പർ നൽകുക · Enter a valid 10-digit number';
     if (!(count >= 1 && count <= C.MAX_COUNT)) x.count = `1–${C.MAX_COUNT}`;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date) || (C.DATE_MIN && d.date < C.DATE_MIN) || (C.DATE_MAX && d.date > C.DATE_MAX)) x.date = 'തീയതി തിരഞ്ഞെടുക്കുക · Choose a valid date';
     if (!d.takenBy) x.takenBy = 'ഓർഡർ എടുത്തയാളെ തിരഞ്ഞെടുക്കുക · Select one';
     if (!d.payment) x.payment = 'UPI അല്ലെങ്കിൽ Cash തിരഞ്ഞെടുക്കുക · Choose one';
     setErrs(x); if (Object.keys(x).length) return;
     setBusy(true);
     try {
       const j = await post(d);
-      // One order per phone number
-      if (j.error === 'duplicate') {
-        setErrs(e2 => ({...e2, contact:'ഈ നമ്പറിൽ നിന്ന് ഓർഡർ ഉണ്ട് · Already ordered with this number'}));
-        setFail('ഈ ഫോൺ നമ്പറിൽ നിന്ന് ഒരു ഓർഡർ ലഭിച്ചിട്ടുണ്ട്. മാറ്റം വേണമെങ്കിൽ അഡ്മിനെ ബന്ധപ്പെടുക. · An order already exists from this number. Contact admin to change it.');
-        return;
-      }
       if (!j.ok) throw new Error(j.error);
-      setDone({id:j.id,count,payment:d.payment}); scrollTo(0,0);
+      setDone({id:j.id,count,payment:d.payment,date:d.date}); scrollTo(0,0);
     } catch (er) {
+      if (er.message === 'DUPLICATE') { setErrs({contact:'ഈ നമ്പറിൽ നിന്ന് ഇതിനകം ഓർഡർ ലഭിച്ചു · This number has already placed an order'}); setFail('മാറ്റം വരുത്താൻ വിളിക്കുക · To change your order call 83019 62235'); return; }
       setFail(er.message && er.message.length < 80 && er.message !== 'Failed to fetch' ? er.message : 'Could not send. Check your connection and try again.');
     } finally { setBusy(false); }
   }
@@ -64,6 +57,7 @@ export default function Order() {
         <div className="tick">✓</div><h2>ഓർഡർ ലഭിച്ചു!</h2><p>Order received</p>
         <div className="oid">#{done.id}</div>
         <p className="sum">{done.count} × {money(C.PRICE)} = <b>{money(done.count*C.PRICE)}</b> · {done.payment}</p>
+        <p className="sum">📅 {fmtDate(done.date)}</p>
         <p>ഞങ്ങൾ താങ്കളെ വിളിച്ച് സ്ഥിരീകരിക്കും.<br/>We will call you to confirm.</p>
         <button className="btn" onClick={()=>location.reload()}>മറ്റൊരു ഓർഡർ · New order</button>
       </section> :
@@ -79,8 +73,9 @@ export default function Order() {
             <button type="button" onClick={()=>step(1)} aria-label="Increase">+</button>
           </div>
         </Field>
+        <Field label="ഡെലിവറി തീയതി · Delivery date" err={errs.date}><input type="date" value={f.date} onChange={set('date')} min={C.DATE_MIN} max={C.DATE_MAX}/></Field>
         <Field plain label="ഓർഡർ എടുത്തത് · Taken by" err={errs.takenBy}>
-          <Select label="Taken by" value={f.takenBy} onChange={v=>setF({...f,takenBy:v})} options={collectors} placeholder="Select who took the order" invalid={!!errs.takenBy}/>
+          <Select label="Taken by" value={f.takenBy} onChange={v=>setF({...f,takenBy:v})} options={people||[]} placeholder={people?'Select who took the order':'Loading…'} invalid={!!errs.takenBy}/>
         </Field>
         <Field plain label="പേയ്മെന്റ് · Payment" err={errs.payment}>
           <div className="pay">{['UPI','Cash'].map(p=>
@@ -91,8 +86,7 @@ export default function Order() {
         {fail && <div className="err" role="alert">{fail}</div>}
         <button className="btn" disabled={busy}>{busy ? 'Sending…' : 'ഓർഡർ ചെയ്യുക · Place order'}</button>
       </form>}
-      <p className="center" style={{marginTop:12}}><a href="#leaderboard">🏆 ആരാണ് മുന്നിൽ? · Leaderboard</a></p>
     </main>
-    <footer>SKSSF ഹാജിറോഡ് ശാഖ<br/><a href="tel:+918301962235">83019 62235</a> · <a href="tel:+918590613541">85906 13541</a></footer>
+    <footer><a className="lbl2" href="#leaderboard">🏆 Top order takers</a><br/>SKSSF ഹാജിറോഡ് ശാഖ<br/><a href="tel:+918301962235">83019 62235</a> · <a href="tel:+918590613541">85906 13541</a></footer>
   </>;
 }
