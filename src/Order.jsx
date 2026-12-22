@@ -171,7 +171,7 @@ export default function Order() {
           </form>
         )}
         <p className="center" style={{ marginTop: 12 }}>
-          <a href="#leaderboard">🏆 ആരാണ് മുന്നിൽ? · Leaderboard</a>
+          <a href="https://biriyani-challenge-rho.vercel.app/#leaderboard">🏆 ആരാണ് മുന്നിൽ? · Leaderboard</a>
         </p>
       </main>
       <footer>
@@ -181,4 +181,3 @@ export default function Order() {
     </>
   );
 }
-///
