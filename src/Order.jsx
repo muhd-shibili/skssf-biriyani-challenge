@@ -92,9 +92,9 @@ export default function Order() {
             <button type="button" onClick={()=>step(1)} aria-label="Increase">+</button>
           </div>
         </Field>
-        <Field plain label="ഓർഡർ എടുത്തത് · Taken by" err={errs.takenBy}>
+        {/* <Field plain label="ഓർഡർ എടുത്തത് · Taken by" err={errs.takenBy}>
           <Select label="Taken by" value={f.takenBy} onChange={v=>setF({...f,takenBy:v})} options={collectors} placeholder="Select who took the order" invalid={!!errs.takenBy}/>
-        </Field>
+        </Field> */}
         <Field plain label="പേയ്മെന്റ് · Payment" err={errs.payment}>
           <div className="pay">{['UPI','Cash'].map(p=>
             <label key={p} className={f.payment===p?'on':''}><input type="radio" name="pay" checked={f.payment===p} onChange={()=>setF({...f,payment:p})}/>{p==='UPI'?'📱 UPI':'💵 Cash'}</label>)}</div>
