@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { post, money } from './api';
+
 const C = window.CONFIG;
 
 function Field({ label, err, plain, children }) {
@@ -24,7 +25,6 @@ export default function Order() {
     contact: '',
     count: 1,
     payment: '',
-    category: '',
     website: ''
   });
   const [errs, setErrs] = useState({});
@@ -53,12 +53,11 @@ export default function Order() {
     const x = {};
     if (d.name.length < 2) x.name = 'പേര് നൽകുക · Enter your name';
     if (d.place.length < 2) x.place = 'സ്ഥലം നൽകുക · Enter your place';
-    if (!/^[6-9]\d{9}$/.test(d.contact) || /^(\d)\1{9}$/.test(d.contact)) {
+    if (d.contact && (!/^[6-9]\d{9}$/.test(d.contact) || /^(\d)\1{9}$/.test(d.contact))) {
       x.contact = '10 അക്ക നമ്പർ നൽകുക · Enter a valid 10-digit number';
     }
     if (!(count >= 1 && count <= C.MAX_COUNT)) x.count = '1-' + C.MAX_COUNT;
     if (!d.payment) x.payment = 'UPI അല്ലെങ്കിൽ Cash തിരഞ്ഞെടുക്കുക · Choose one';
-    if (!d.category) x.category = 'IFC അല്ലെങ്കിൽ Other തിരഞ്ഞെടുക്കുക · Choose one';
 
     setErrs(x);
     if (Object.keys(x).length) return;
@@ -67,7 +66,7 @@ export default function Order() {
     try {
       const j = await post(d);
       if (!j.ok) throw new Error(j.error || 'Order failed');
-      setDone({ id: j.id, count, payment: d.payment, category: d.category });
+      setDone({ id: j.id, count, payment: d.payment });
       scrollTo(0, 0);
     } catch (er) {
       const msg = er && er.message ? er.message : '';
@@ -98,7 +97,7 @@ export default function Order() {
             <p>Order received</p>
             <div className="oid">#{done.id}</div>
             <p className="sum">
-              {done.count} × {money(C.PRICE)} = <b>{money(done.count * C.PRICE)}</b> · {done.payment} · {done.category}
+              {done.count} × {money(C.PRICE)} = <b>{money(done.count * C.PRICE)}</b> · {done.payment}
             </p>
             <p>ഞങ്ങൾ താങ്കളെ വിളിച്ച് സ്ഥിരീകരിക്കും.<br />We will call you to confirm.</p>
             <button className="btn" onClick={() => location.reload()}>മറ്റൊരു ഓർഡർ · New order</button>
@@ -120,7 +119,7 @@ export default function Order() {
                 placeholder="House name, landmark, area"
               />
             </Field>
-            <Field label="ഫോൺ · Contact" err={errs.contact}>
+            <Field label="ഫോൺ · Contact (optional)" err={errs.contact}>
               <input
                 value={f.contact}
                 onChange={set('contact')}
@@ -149,21 +148,6 @@ export default function Order() {
                       onChange={() => setF({ ...f, payment: p })}
                     />
                     {p === 'UPI' ? '📱 UPI' : '💵 Cash'}
-                  </label>
-                ))}
-              </div>
-            </Field>
-            <Field plain label="വിഭാഗം · Category" err={errs.category}>
-              <div className="pay">
-                {['IFC', 'Other'].map(c => (
-                  <label key={c} className={f.category === c ? 'on' : ''}>
-                    <input
-                      type="radio"
-                      name="category"
-                      checked={f.category === c}
-                      onChange={() => setF({ ...f, category: c })}
-                    />
-                    {c === 'IFC' ? '🏫 IFC' : '🔹 Other'}
                   </label>
                 ))}
               </div>
