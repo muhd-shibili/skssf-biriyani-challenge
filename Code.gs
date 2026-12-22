@@ -11,7 +11,7 @@
  *  A ID | B Time | C Name | D Place | E Contact | F Count | G Amount | H Status |
  *  I Taken By | J Payment | K Delivery | L Delivered At | M Address | N Delivery Date
  */
-const VERSION = '2026-12-18-v5';
+const VERSION = '2026-12-22-v6';
 const SHEET = 'Orders', PEOPLE_SHEET = 'Collectors';
 const PRICE = 120, MAX_COUNT = 200;
 const DELIVERY_DATES = ['2026-12-23', '2026-12-24'];     // <-- EDIT: your two delivery dates (yyyy-mm-dd)
@@ -111,21 +111,16 @@ function nextId(sh) {
 function addOrder(d) {
   if (d.website) return { ok: true, id: '0000' };                                   // honeypot (bots)
   const name = safe(d.name), place = safe(d.place), address = safe(String(d.address || '').slice(0, 200));
-  const contact = digits(d.contact), payment = String(d.payment || ''), date = String(d.date || '');
+  const contact = digits(d.contact), payment = String(d.payment || '');
+  const date = String(d.date || DELIVERY_DATES[0] || '');
   const count = parseInt(d.count, 10);
-  let takenBy = safe(d.takenBy);
+  const takenBy = safe(d.takenBy || '');
   if (name.length < 2 || name.length > 60) return { ok: false, error: 'Invalid name' };
   if (place.length < 2 || place.length > 60) return { ok: false, error: 'Invalid place' };
   if (!/^[6-9]\d{9}$/.test(contact)) return { ok: false, error: 'Invalid phone number' };
   if (!(count >= 1 && count <= MAX_COUNT)) return { ok: false, error: 'Invalid count' };
-  if (DELIVERY_DATES.indexOf(date) < 0) return { ok: false, error: 'Choose a delivery date' };
+  if (date && DELIVERY_DATES.indexOf(date) < 0) return { ok: false, error: 'Choose a delivery date' };
   if (['UPI', 'Cash'].indexOf(payment) < 0) return { ok: false, error: 'Choose UPI or Cash' };
-  const people = getPeople();
-  if (people.length) {
-    const hit = people.filter(p => p.toLowerCase() === takenBy.toLowerCase())[0];
-    if (!hit) return { ok: false, error: 'Select who took the order' };
-    takenBy = hit;
-  } else if (takenBy.length < 2) return { ok: false, error: 'Select who took the order' };
 
   const cache = CacheService.getScriptCache(), key = 'o_' + contact;
   if (cache.get(key)) return { ok: false, error: 'Please wait a few seconds before ordering again' };
@@ -136,8 +131,9 @@ function addOrder(d) {
       const v = sh.getRange(2, 5, last - 1, 4).getValues();                          // E contact, F count, G amount, H status
       for (let i = 0; i < v.length; i++) if (digits(v[i][0]) === contact && v[i][3] !== 'Cancelled') return { ok: false, error: 'DUPLICATE' };
     }
-    const id = nextId(sh), p = date.split('-').map(Number);
-    sh.appendRow([id, new Date(), name, place, Number(contact), count, count * PRICE, 'Pending', takenBy, payment, 'Not Delivered', '', address, new Date(p[0], p[1] - 1, p[2])]);
+    const id = nextId(sh);
+    const dateVal = date ? (() => { const p = date.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); })() : '';
+    sh.appendRow([id, new Date(), name, place, Number(contact), count, count * PRICE, 'Pending', takenBy, payment, 'Not Delivered', '', address, dateVal]);
     try { cache.put(key, '1', 20); } catch (e) { console.error(String(e)); }
     CacheService.getScriptCache().remove('lb');
     return { ok: true, id: id };
@@ -150,7 +146,7 @@ function listOrders() {
   return sh.getRange(2, 1, n, 14).getValues().filter(r => String(r[0]).trim() !== '').map(r => ({
     id: String(r[0]), time: iso(r[1]), name: String(r[2]), place: String(r[3]), contact: String(r[4]),
     count: Number(r[5]) || 0, amount: Number(r[6]) || 0, status: r[7] || 'Pending',
-    takenBy: String(r[8] || 'Unassigned'), payment: String(r[9] || '-'), delivery: r[10] || 'Not Delivered',
+    takenBy: String(r[8] || ''), payment: String(r[9] || '-'), delivery: r[10] || 'Not Delivered',
     deliveredAt: iso(r[11]), address: String(r[12] || ''), date: dstr(r[13])
   }));
 }
