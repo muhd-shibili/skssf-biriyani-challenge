@@ -28,7 +28,7 @@ export default function Order() {
     const x = {};
     if (d.name.length < 2) x.name = 'പേര് നൽകുക · Enter your name';
     if (d.place.length < 2) x.place = 'സ്ഥലം നൽകുക · Enter your place';
-    if (!/^[6-9]\d{9}$/.test(d.contact)) x.contact = '10 അക്ക നമ്പർ നൽകുക · Enter a valid 10-digit number';
+    if (!/^[6-9]\d{9}$/.test(d.contact) || /^(\d)\1{9}$/.test(d.contact)) x.contact = '10 അക്ക നമ്പർ നൽകുക · Enter a valid 10-digit number';
     if (!(count >= 1 && count <= C.MAX_COUNT)) x.count = `1–${C.MAX_COUNT}`;
     if (!d.payment) x.payment = 'UPI അല്ലെങ്കിൽ Cash തിരഞ്ഞെടുക്കുക · Choose one';
     setErrs(x); if (Object.keys(x).length) return;
@@ -38,7 +38,8 @@ export default function Order() {
       if (!j.ok) throw new Error(j.error || 'Order failed');
       setDone({id:j.id,count,payment:d.payment}); scrollTo(0,0);
     } catch (er) {
-      setFail(er.message && er.message.length < 120 && er.message !== 'Failed to fetch' ? er.error || er.message : 'Could not send. Check your connection and try again.');
+      const msg = er && er.message ? er.message : '';
+      setFail(msg && msg.length < 120 && msg !== 'Failed to fetch' ? msg : 'Could not send. Check your connection and try again.');
     } finally { setBusy(false); }
   }
 

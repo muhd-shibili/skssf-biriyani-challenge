@@ -80,6 +80,7 @@ function doPost(e) {
     if (d.action === 'leaderboard') return out({ ok: true, board: leaderboard() });
     if (!validToken(d.token)) return out({ ok: false, error: 'auth' });
     if (d.action === 'list') return out({ ok: true, rows: listOrders() });
+    if (d.action === 'meta') return out({ ok: true, dates: [DATE_MIN] });
     if (d.action === 'addCollector') return out(addCollector(d.name));
     if (d.action === 'removeCollector') return out(removeCollector(d.name));
     if (d.action === 'status') return out(setStatus(d.id, d.status));

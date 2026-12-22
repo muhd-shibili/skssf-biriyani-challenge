@@ -2,13 +2,10 @@ export const post = async d => {
   const url = window.CONFIG?.API_URL;
   if (!url) throw new Error('API_URL is missing in config.js.');
 
-  const payload = { ...d };
-  delete payload.takenBy;
-
   const r = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(payload)
+    body: JSON.stringify(d)
   });
   const t = await r.text();
   try {
@@ -32,6 +29,7 @@ export const normRow = r => ({
   count: Number(r.count) || 0,
   amount: Number(r.amount) || 0,
   status: r.status || 'Pending',
+  takenBy: String(r.takenBy ?? ''),
   payment: String(r.payment || '-'),
   delivery: r.delivery || 'Not Delivered',
   deliveredAt: r.deliveredAt || '',
