@@ -1,4 +1,4 @@
-import {useState,useMemo,useEffect,useCallback,useRef} from 'react';
+import {useState,useMemo,useEffect,useCallback} from 'react';
 import {post,money,fmtShort,normRow,mlDates} from './api';
 import Select from './Select';
 import {useCount,hue} from './hooks';
@@ -32,7 +32,7 @@ function Card({r,view,i,out,fl,on}) {
   return <article className={'o'+(r.status==='Cancelled'?' dim':'')+(out?' out':'')+(fl?' fl':'')} style={{'--i':Math.min(i,10)}}>
     <div className="oh"><div><h3>{r.name}</h3><small>{r.place} · {r.contact}</small>{r.address && <small className="addr">📍 {r.address}</small>}</div>
       <div className="cnt">{r.count}<small>{money(r.count*P)}</small></div></div>
-    <div className="tags"><Chip c={r.status}>{r.status}</Chip><Chip c={r.payment}>{r.payment}</Chip><Chip c="who">{r.takenBy}</Chip>{r.date && <Chip c="dt">📅 {fmtShort(r.date)}</Chip>}
+    <div className="tags"><Chip c={r.status}>{r.status}</Chip><Chip c={r.payment}>{r.payment}</Chip>{r.date && <Chip c="dt">📅 {fmtShort(r.date)}</Chip>}
       {r.delivery==='Delivered' && <Chip c="Delivered">Delivered</Chip>}
       <small className="mut">#{r.id}{r.time ? ' · '+new Date(r.time).toLocaleString() : ''}</small></div>
     <div className="acts">
@@ -50,27 +50,26 @@ function Card({r,view,i,out,fl,on}) {
   </article>;
 }
 
-function Pane({view,rows,act,show,people,allDates}) {
+function Pane({view,rows,act,show,allDates}) {
   const isO = view==='orders';
   const [q,setQ] = useState(''), [chip,setChip] = useState(isO?'':'Not Delivered'), [mode,setMode] = useState('all');
-  const [taker,setTaker] = useState(''), [place,setPlace] = useState(''), [dt,setDt] = useState(''), [pay,setPay] = useState(''), [sk,setSk] = useState('time'), [asc,setAsc] = useState(false);
+  const [place,setPlace] = useState(''), [dt,setDt] = useState(''), [pay,setPay] = useState(''), [sk,setSk] = useState('time'), [asc,setAsc] = useState(false);
   const [more,setMore] = useState(false), [shut,setShut] = useState({}), [gone,setGone] = useState({}), [fl,setFl] = useState(null);
   const base = useMemo(()=>isO?rows:rows.filter(r=>r.status==='Confirmed'),[rows,isO]);
   const key = r => isO?r.status:r.delivery;
   const chips = isO ? [['','All'],['Pending','Pending'],['Confirmed','Confirmed'],['Cancelled','Cancelled']] : [['Not Delivered','To deliver'],['Delivered','Delivered'],['','All']];
-  const takers = useMemo(()=>[...new Set((people.length?people:C.COLLECTORS).concat(rows.map(r=>r.takenBy)))].sort(),[rows,people]);
 
   const places = useMemo(()=>{ const m = new Map(); rows.forEach(r=>{const k=r.place.trim().toLowerCase(); if (k&&!m.has(k)) m.set(k,r.place.trim());}); return [...m.entries()].sort((a,b)=>a[1].localeCompare(b[1])); },[rows]);
   const dates = useMemo(()=>[...new Set([...allDates,...rows.map(r=>r.date)].filter(Boolean))].sort(),[rows,allDates]);
   const list = useMemo(()=>{
-    const v = base.filter(r=>(!chip||key(r)===chip)&&(!taker||r.takenBy===taker)&&(!pay||r.payment===pay)&&(!place||r.place.trim().toLowerCase()===place)&&(!dt||r.date===dt)&&
-      (!q||(r.name+r.place+r.address+r.date+r.contact+r.id+r.takenBy).toLowerCase().includes(q.toLowerCase())));
+    const v = base.filter(r=>(!chip||key(r)===chip)&&(!pay||r.payment===pay)&&(!place||r.place.trim().toLowerCase()===place)&&(!dt||r.date===dt)&&
+      (!q||(r.name+r.place+r.address+r.date+r.contact+r.id).toLowerCase().includes(q.toLowerCase())));
     v.sort((a,b)=>sk==='count'?a.count-b.count:String(a[sk]).localeCompare(String(b[sk]),undefined,{numeric:true}));
     return asc?v:v.reverse();
-  },[base,chip,taker,pay,place,dt,q,sk,asc]);
+  },[base,chip,pay,place,dt,q,sk,asc]);
   const groups = useMemo(()=>{
     if (mode==='all') return [['',list]];
-    const m = new Map(); list.forEach(r=>{ const lbl = mode==='place' ? r.place.trim().replace(/\s+/g,' ') : r.takenBy, k = lbl.toLowerCase();
+    const m = new Map(); list.forEach(r=>{ const lbl = r.place.trim().replace(/\s+/g,' ') || 'Unspecified', k = lbl.toLowerCase();
       (m.get(k)||m.set(k,[lbl,[]]).get(k))[1].push(r); });
     return [...m.values()].sort((a,b)=>a[0].localeCompare(b[0]));
   },[list,mode]);
@@ -100,15 +99,13 @@ function Pane({view,rows,act,show,people,allDates}) {
       </div>
       <div className="segm" data-v={mode} role="group" aria-label="View mode"><i/>
         <button className={mode==='all'?'on':''} onClick={()=>setMode('all')}>All orders</button>
-        <button className={mode==='person'?'on':''} onClick={()=>setMode('person')}>👥 By person</button>
         <button className={mode==='place'?'on':''} onClick={()=>setMode('place')}>📍 By place</button></div>
       <div className="chips">{chips.map(([v,l])=><button key={l} className={chip===v?'on':''} onClick={()=>setChip(v)}>{l} <i>{base.filter(r=>!v||key(r)===v).length}</i></button>)}</div>
       {more && <div className="mi">
-        <Select label="Taken by" value={taker} onChange={setTaker} options={[{value:'',label:'All takers'},...takers]} />
         <Select label="Place" value={place} onChange={setPlace} options={[{value:'',label:'All places'},...places.map(([k,l])=>({value:k,label:l}))]} />
         <Select label="Date" value={dt} onChange={setDt} options={[{value:'',label:'All dates'},...dates.map(d=>({value:d,label:fmtShort(d)}))]} />
         <Select label="Payment" value={pay} onChange={setPay} options={[{value:'',label:'UPI + Cash'},'UPI','Cash']} />
-        <Select label="Sort" value={sk} onChange={setSk} options={[{value:'time',label:'Sort: Time'},{value:'date',label:'Sort: Delivery date'},{value:'place',label:'Sort: Place'},{value:'name',label:'Sort: Name'},{value:'count',label:'Sort: Count'},{value:'takenBy',label:'Sort: Taken by'},{value:'payment',label:'Sort: Payment'},{value:'status',label:'Sort: Status'}]} />
+        <Select label="Sort" value={sk} onChange={setSk} options={[{value:'time',label:'Sort: Time'},{value:'date',label:'Sort: Delivery date'},{value:'place',label:'Sort: Place'},{value:'name',label:'Sort: Name'},{value:'count',label:'Sort: Count'},{value:'payment',label:'Sort: Payment'},{value:'status',label:'Sort: Status'}]} />
         <button className="g" onClick={()=>setAsc(!asc)}>{asc?'↑ Ascending':'↓ Descending'}</button></div>}
       <div className="plist">
         {!list.length && <p className="center">No orders here.</p>}
@@ -130,37 +127,15 @@ function Pane({view,rows,act,show,people,allDates}) {
   </section>;
 }
 
-function People({show,people,rows,onAdd,onDel}) {
-  const [name,setName] = useState(''), [busy,setBusy] = useState(false);
-  const stat = p => { const a = rows.filter(r=>r.takenBy.toLowerCase()===p.toLowerCase()&&r.status!=='Cancelled'); return [a.length,a.reduce((s,r)=>s+r.count,0)]; };
-  const link = location.href.split('#')[0].replace(/admin(\.html)?\/?$/i,'') + '#leaderboard';
-  const add = async e => { e.preventDefault(); if (!name.trim()) return; setBusy(true); if (await onAdd(name.trim())) setName(''); setBusy(false); };
-  return <section className={'pane people'+(show?' show':'')}>
-    <header className="ph"><h2>👥 People</h2><span className="bdg" key={people.length}>{people.length}</span></header>
-    <div className="pb">
-      <p className="note">People added here appear in the order form's “Taken by” list.</p>
-      <form className="padd" onSubmit={add}><input value={name} onChange={e=>setName(e.target.value)} placeholder="Add a person's name" maxLength={40} aria-label="Name"/>
-        <button className="btn sm" disabled={busy||!name.trim()}>{busy?'…':'+ Add'}</button></form>
-      {!people.length && <p className="center">No people added yet. The order form is using the names in config.js until you add someone here.</p>}
-      {people.map((p,i)=>{ const [o,b] = stat(p); return <div className="prow" key={p} style={{'--i':Math.min(i,10)}}>
-        <span className="av" style={{background:`hsl(${hue(p)} 60% 42%)`}}>{p.slice(0,1).toUpperCase()}</span>
-        <div className="gn"><b>{p}</b><small>{o} order{o===1?'':'s'} · {b} biryani</small></div>
-        <button className="g" onClick={()=>onDel(p)}>Remove</button></div>; })}
-      <div className="share"><a href="#leaderboard" target="_blank" rel="noopener noreferrer">🏆 Open leaderboard</a>
-        <button className="g" onClick={()=>navigator.clipboard?.writeText(link).then(()=>alert('Link copied'))}>Copy public link</button></div>
-    </div>
-  </section>;
-}
-
 function Dash({tok,out}) {
-  const [people,setPeople] = useState([]), [allDates,setAllDates] = useState([]), [rows,setRows] = useState(null), [view,setView] = useState('orders'), [toast,setToast] = useState('');
+  const [allDates,setAllDates] = useState([]), [rows,setRows] = useState(null), [view,setView] = useState('orders'), [toast,setToast] = useState('');
   const flash = m => { setToast(m); setTimeout(()=>setToast(''),2600); };
   const call = useCallback(async d => {
     const j = await post({...d,token:tok});
     if (j.error==='auth') { out(); throw new Error('Session expired'); }
     if (j.error==='bad request') throw new Error('Backend is outdated – paste the latest Code.gs and deploy a New version');
     return j;
-  },[tok]);
+  },[tok,out]);
   const load = useCallback(async () => {
     try {
       const j = await call({action:'list'});
@@ -169,8 +144,7 @@ function Dash({tok,out}) {
     } catch (e) { flash(e.message); setRows(r=>r||[]); }
     try {
       const m = await call({action:'meta'});
-      if (!m.ok || !Array.isArray(m.people)) throw new Error('Backend is outdated – paste the latest Code.gs and deploy a New version');
-      setPeople(m.people); setAllDates(Array.isArray(m.dates)?m.dates:[]);
+      if (m.ok && Array.isArray(m.dates)) setAllDates(m.dates);
     } catch (e) { flash(e.message); }
   },[call]);
   useEffect(()=>{load()},[load]);
@@ -184,11 +158,8 @@ function Dash({tok,out}) {
     del:async r=>{ const prev = rows; setRows(rs=>rs.filter(x=>x.id!==r.id));
       try { const j = await call({action:'delete',id:r.id}); if (!j.ok) throw new Error(j.error); } catch (e) { setRows(prev); flash(e.message); } }
   };
-  const addP = async name => { try { const j = await call({action:'addCollector',name}); if (!j.ok || !Array.isArray(j.people)) { flash(j.detail||j.error||'Could not add – backend is outdated'); return false; } setPeople(j.people); flash('Added '+name); return true; } catch (e) { flash(e.message); return false; } };
-  const delP = async name => { if (!confirm(`Remove ${name} from the list? Their past orders stay.`)) return;
-    try { const j = await call({action:'removeCollector',name}); if (j.ok && Array.isArray(j.people)) setPeople(j.people); else flash(j.detail||j.error||'Failed'); } catch (e) { flash(e.message); } };
   const exportCsv = () => {
-    const h = ['id','time','name','place','contact','count','amount','status','takenBy','payment','delivery','address','date'];
+    const h = ['id','time','name','place','contact','count','amount','status','payment','delivery','address','date'];
     const q = s => '"'+String(s).replace(/"/g,'""')+'"';
     const t = [h.join(',')].concat(rows.map(r=>h.map(k=>q(r[k])).join(','))).join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/csv'})); a.download = 'biryani-orders.csv'; a.click();
@@ -203,11 +174,9 @@ function Dash({tok,out}) {
     </header>
     <nav className="seg" data-v={view}><i/>
       <button className={view==='orders'?'on':''} onClick={()=>setView('orders')}>📋 Orders <em>{rows?rows.length:'–'}</em></button>
-      <button className={view==='delivery'?'on':''} onClick={()=>setView('delivery')}>🚚 Delivery <em>{rows?nDel:'–'}</em></button>
-      <button className={view==='people'?'on':''} onClick={()=>setView('people')}>👥 People <em>{people.length}</em></button></nav>
+      <button className={view==='delivery'?'on':''} onClick={()=>setView('delivery')}>🚚 Delivery <em>{rows?nDel:'–'}</em></button></nav>
     {rows===null ? <div className="skel">{[1,2,3].map(i=><div key={i}/>)}</div> :
-      <div className="panes"><Pane view="orders" rows={rows} act={act} people={people} allDates={allDates} show={view==='orders'}/><Pane view="delivery" rows={rows} act={act} people={people} allDates={allDates} show={view==='delivery'}/>
-        <People show={view==='people'} people={people} rows={rows} onAdd={addP} onDel={delP}/></div>}
+      <div className="panes"><Pane view="orders" rows={rows} act={act} allDates={allDates} show={view==='orders'}/><Pane view="delivery" rows={rows} act={act} allDates={allDates} show={view==='delivery'}/></div>}
     {toast && <div className="toast" role="status">{toast}</div>}
   </div>;
 }
